@@ -15,6 +15,10 @@ How to keep it (the Edgemodders convention):
 
 - REDagent's window has a ✕ close button in its title bar, as REDnode's other windows have. It switches REDagent off; turn it on again in the launcher.
 
+### Changed
+
+- REDagent's window can be resized: drag its lower right corner (420 x 480 at the smallest). REDnode keeps the size across starts.
+
 ## 0.4.6 (2026-11-25)
 
 <!-- nexus
