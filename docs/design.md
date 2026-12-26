@@ -459,3 +459,39 @@ Needs EDGEchat's `/edge:continue`. With the game running and REDagent 0.4.5:
 
 **Passed in game on 2026-11-25** (dev PC, REDagent 0.4.6, REDnode 0.73.1, Claude Code with EDGEchat 0.2.0 from its repo, `claude --plugin-dir`): every step, with EDGEchat's sixth (`/edge:continue` with no handoff folder says to press **VS Code** first). The handoff (3.5 KB) has no key in it. C6a is done.
 
+
+## C7 OpenCode: the spike (2026-12-26)
+
+Asked for by the owner on 2026-12-26 (players asked for OpenCode, a free option beside Claude). Route agreed the same day: REDagent runs the OpenCode program itself (route A), not Zen's chat API with a loop of our own (route B), because OpenCode's free models refuse other clients. The spike ran outside the game, with a stand-in for REDnode's MCP server (one `game_state` tool, made-up data), on the dev PC. Scripts in this session's scratchpad `oc-spike/` (`turns.ps1`, `drive.mjs`, `standin-mcp.cjs`, `opencode.json`).
+
+**What OpenCode is.** `opencode-ai` on npm (MIT, by its author), one Windows program in `opencode-windows-x64` (1.19.6: an 80 MB download, 213 MB unpacked; npm's sha512 checks it, as REDagent checks the Claude Agent SDK). OpenCode Zen, its model service, listed 12 free models that day (`opencode/big-pickle`, `opencode/mimo-v2.6-flash-free`, `opencode/nemotron-3.5-lightning-free` and others; the list changes). Free models may use the chats to train the model while they are free (Zen's docs); the paid ones keep nothing.
+
+**What the spike found:**
+
+| Tried | Result |
+|---|---|
+| `opencode run --model opencode/<free model>` | Answers, on all three models tried, no account and no key |
+| The same with REDnode's stand-in as a local MCP server | The model called `game_state` and answered from it: "V is in Watson with 53,911 eddies" (13 s) |
+| `--session <id>` on the next turn | The chat goes on ("Watson.", 9 s) |
+| `--format json` | One JSON event a line: `step_start`, `tool_use` (tool, status), `text`, `step_finish` (tokens, cost 0) |
+| `opencode serve` (the headless server), sessions through its HTTP API, with a system prompt and `tools` off | Refused: "Free usage limit reached. Free models work in OpenCode", and the server retries silently (a call hangs) |
+| `run` with an agent of our own (its tools off), with or without a prompt of its own | Refused the same way |
+| `run` with OpenCode's own tools denied (`permission: deny`) | Refused the same way |
+| `run` with OpenCode's own tools set to `ask` | **Accepted**. A request to run `whoami` was refused by OpenCode (`run` refuses asks without `--auto`): "I couldn't run whoami because permission was rejected" |
+| Without `OPENCODE_DISABLE_CLAUDE_CODE=1` | OpenCode reads Claude Code's folders (`~/.claude/skills`); with it, none |
+
+So the free tier takes only requests that look like OpenCode's own coding agent, its full tool list included (unverified how Zen tells; not documented, and it may change). REDagent can keep that look and still keep the model off the PC: every OpenCode tool that acts on the PC set to `ask`, so `run` refuses each call, while the `rednode` MCP tools are allowed.
+
+**The recipe for C7's build:**
+
+- One `opencode run --format json --model opencode/<id> [--session <id>]` per turn, in an empty work folder of REDagent's own; REDagent reads the events and draws them as it draws the Agent SDK's.
+- `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` in REDagent's data folder; `OPENCODE_DISABLE_CLAUDE_CODE=1`; `OPENCODE_CONFIG` a file REDagent writes.
+- That file: REDnode's kernel MCP server as a `remote` server with REDagent's token in a header (unverified in OpenCode; the spike used a local stand-in), the briefing as an `instructions` file (added to OpenCode's own prompt; a prompt of our own in its place is refused), and `permission` `ask` for `bash`, `edit`, `webfetch`, `external_directory`, `read`, `glob`, `grep`, `list`, `task`, `skill`.
+- The program fetched at first use from npm and checked against its sha512, like the Agent SDK.
+- "Powered by Claude" only while Claude is the engine; a note that free models may use the chats for training.
+
+**Open, for the owner:**
+
+1. Zen's free tier wants OpenCode's own agent. REDagent runs the unmodified OpenCode program as OpenCode's own `run` command, so it stays within what Zen offers, but the check is Zen's and could change; a refusal would show as the message above.
+2. Authoring (REDagent writing mod files) needs `edit` allowed inside the mod's folder only. Not tried: the first build could be questions and game tools only, authoring later.
+3. The in-game part: REDnode's MCP server reached from OpenCode with REDagent's token, then the real tools (`game_state`, `api_read`) from a free model.
