@@ -215,6 +215,9 @@ function showMods(m) {
       ),
     );
     const controls = div('controls');
+    // A mod's limit, pause and pictures: the player's alone, even in a test session (REDnode 0.106.0's
+    // data-rn-guard: an assistant's window_input never changes them, since they outlast the session).
+    controls.setAttribute('data-rn-guard', 'player');
     const limit = div('limit', 'Daily limit $');
     const field = document.createElement('input');
     field.type = 'number';
@@ -272,6 +275,7 @@ function showHistory(m) {
       const del = document.createElement('rn-button');
       del.textContent = 'Delete';
       del.setAttribute('variant', 'ghost');
+      del.setAttribute('data-rn-guard', 'player'); // the player's history
       del.addEventListener('click', () => channel.post({ type: 'delete-chat', id: c.id }));
       row.append(open, del);
     }
@@ -337,6 +341,7 @@ function changeLine(m) {
   const undo = document.createElement('rn-button');
   undo.textContent = 'Undo';
   undo.setAttribute('variant', 'ghost');
+  undo.setAttribute('data-rn-guard', 'code'); // writes a mod's file
   undo.addEventListener('click', () => channel.post({ type: 'undo', id: m.id }));
   el.append(undo);
   return el;
@@ -436,6 +441,8 @@ function handle(m) {
     case 'confirm': {
       const card = add(div('confirm', `<div>REDagent wants to <code>${esc(m.text)}</code></div>`));
       const row = div('row');
+      // The test session box an assistant's window_input needs to answer it (REDnode 0.106.0).
+      row.setAttribute('data-rn-guard', m.need === 'player' ? 'player' : m.need === 'code' ? 'code' : 'mods');
       const allow = document.createElement('rn-button');
       allow.textContent = 'Allow';
       const deny = document.createElement('rn-button');
@@ -495,6 +502,8 @@ function handle(m) {
         });
         return b;
       };
+      // Writing a mod's files: an assistant answers it only in a test session with Run code (REDnode 0.106.0).
+      row.setAttribute('data-rn-guard', 'code');
       row.append(button('Allow', true), button('Allow all in this chat', 'all', true), button('Deny', false, true));
       card.append(m.answer ? div('answer', esc(m.answer)) : row);
       waiting(!m.answer);

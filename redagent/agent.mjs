@@ -641,9 +641,10 @@ function describe(name, input) {
 }
 
 // Asks the player in the chat window; resolves with their answer.
-function askPlayer(text, signal) {
+// need: the box of a test session (REDnode 0.106.0) an assistant's window_input needs to answer it.
+function askPlayer(text, signal, need = 'mods') {
   const id = nextConfirm++;
-  post({ type: 'confirm', id, text });
+  post({ type: 'confirm', id, text, need });
   return new Promise((done) => {
     confirms.set(id, done);
     signal?.addEventListener('abort', () => {
@@ -663,7 +664,8 @@ async function canUseTool(name, input, { signal, toolUseID }) {
   // Mods' tools: those that only read run, the rest ask, as in Claude Code.
   if (MOD_READ.includes(name) || (isModTool(name) && (await modToolReads(name)))) return { behavior: 'allow', updatedInput: input };
   if (t === 'api_call' || t === 'apps' || t === 'archives_reload' || t === 'mod_call' || isModTool(name)) {
-    const ok = await askPlayer(describe(name, input), signal);
+    // A mod's tool hands over what that mod can do: the player's alone, even in a test session.
+    const ok = await askPlayer(describe(name, input), signal, t === 'mod_call' || isModTool(name) ? 'player' : 'mods');
     return ok
       ? { behavior: 'allow', updatedInput: input }
       : { behavior: 'deny', message: 'The player said no. Do not try it another way; ask what they want instead.' };
@@ -714,8 +716,36 @@ function sessionExists(id) {
   return readdirSync(projects).some((d) => existsSync(join(projects, d, `${id}.jsonl`)));
 }
 
+// A test session's spending cap (REDnode 0.106.0): while the player's test session lets
+// assistants use REDagent, an assistant may type in this chat, and REDagent takes no new question
+// once the session's cap is spent. REDnode keeps the count, so a restart of REDagent does not reset
+// it: each chat turn's cost is reported to it, and mods' questions are counted by REDnode itself.
+// A turn already under way finishes. Older REDnode has no agent.testSession: no session, no cap.
+async function testSessionNow() {
+  try {
+    return (await agent.testSession()) ?? null;
+  } catch {
+    return null;
+  }
+}
+function reportTestSpend(cost) {
+  try {
+    Promise.resolve(agent.testSessionSpent(cost)).catch(() => {});
+  } catch {
+    // an older REDnode
+  }
+}
+
 async function ask(text) {
   if (running) return;
+  const session = await testSessionNow();
+  // An assistant in a test session never answers "Allow all" for this chat on the player's behalf.
+  if (session) trustEdits = false;
+  if (session && session.spentUSD >= session.capUSD) {
+    post({ type: 'error', text: `The test session's limit of $${session.capUSD.toFixed(2)} on your key is spent ($${session.spentUSD.toFixed(2)} since it started): REDagent takes no new questions until the session ends.` });
+    console.log(`Refused a question: the test session's $${session.capUSD.toFixed(2)} is spent`);
+    return;
+  }
   if (!query) {
     post({ type: 'error', text: 'Get the Claude Agent SDK first.' });
     return;
@@ -754,6 +784,8 @@ async function ask(text) {
       prompt: notes.length ? `${notes.splice(0).map((n) => `(${n})`).join('\n')}\n\n${text}` : text,
       options: {
         pathToClaudeCodeExecutable: CLAUDE_EXE,
+        // In a test session, the turn stops itself at what is left of the session's cap.
+        ...(session ? { maxBudgetUsd: Math.max(0.01, session.capUSD - session.spentUSD) } : {}),
         env: cleanEnv(key),
         cwd: APPS_DIRS[0],
         additionalDirectories: APPS_DIRS.slice(1),
@@ -801,6 +833,7 @@ async function ask(text) {
         const total = m.total_cost_usd ?? chatCost;
         const cost = Math.max(0, total - chatCost);
         chatCost = Math.max(chatCost, total);
+        if (cost > 0) reportTestSpend(cost);
         let error = m.is_error ? String(m.result ?? m.subtype) : null;
         // Claude Code's answer to a refused key: "Invalid API key · Fix external API key".
         if (error && /invalid api key|authentication_error|invalid x-api-key/i.test(error)) {
