@@ -11,6 +11,14 @@ How to keep it (the Edgemodders convention):
 
 ## Unreleased
 
+## 0.4.7 (2026-12-28)
+
+<!-- nexus
+Needs: REDnode 0.65.3 or later
+New: REDagent's window has a close button in its title bar, like REDnode's other windows
+Changed: REDagent's window can be resized from its lower right corner; REDnode keeps the size
+-->
+
 ### Fixed
 
 - REDagent's window has a ✕ close button in its title bar, as REDnode's other windows have. It switches REDagent off; turn it on again in the launcher.
