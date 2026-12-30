@@ -11,6 +11,14 @@ How to keep it (the Edgemodders convention):
 
 ## Unreleased
 
+## 0.4.8 (2026-12-30)
+
+<!-- nexus
+Needs: REDnode 0.65.3 or later; the test session limit needs REDnode 0.106.0
+New: in a test session you allow, an assistant may use REDagent's chat, up to $2.00 of your key
+Changed: an assistant never presses REDagent's Allow for writing files without your Run code box
+-->
+
 ### New
 
 - **A limit while an assistant tests for you** (with REDnode 0.106.0): when you allow a test session with the **REDagent and other assistants** box, an assistant such as Claude Code may type in REDagent's chat while you are away. REDagent then takes no new question once that session has spent $2.00 of your key (all chats and mods' questions, since the session started, counted by REDnode so a restart does not reset it); a question already being answered finishes. An assistant may not press REDagent's Allow for writing a mod's files unless the session also has **Run code**, and never changes REDagent's key or a mod's daily limit.
