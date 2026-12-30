@@ -11,6 +11,11 @@ How to keep it (the Edgemodders convention):
 
 ## Unreleased
 
+### Fixed
+
+- A new mod goes into the game's own apps folder, never into a development folder (a tool's repository or a project set in REDnode's Settings), which REDagent now refuses; changing a mod that is already in a development folder still works when you ask.
+- A new mod's manifest no longer takes your Windows user name as its author: REDagent leaves it out or uses the name you give.
+
 ## 0.4.8 (2026-12-30)
 
 <!-- nexus

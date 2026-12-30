@@ -115,7 +115,23 @@ const MODELS = [
 ];
 const CONFIG_DIR = join(pkg.dataDir, 'claude'); // claude.exe's own folder: config, sessions
 const SETTINGS = join(pkg.dataDir, 'settings.json');
-const APPS_DIRS = pkg.appsDirs.map((d) => resolve(d));
+// The apps folders, the player's own first. REDnode lists development folders (tools'
+// repositories, the player's projects) before the game's apps folder, and REDagent used to put a
+// new mod in the first one (EDGEweb's run, 2026-12-29: EDGEmat's repository). REDnode 0.107.0 and
+// later say what each folder is; an older REDnode is read by the game folder's path.
+const GAME_APPS = /[\\/]red4ext[\\/]plugins[\\/]REDnode[\\/]apps[\\/]?$/i;
+const OWN_APPS = /[\\/]AppData[\\/]Local[\\/]REDnode[\\/]apps[\\/]?$/i;
+const FOLDERS = (
+  pkg.appsFolders?.length
+    ? pkg.appsFolders
+    : pkg.appsDirs.map((dir) => ({ dir, kind: GAME_APPS.test(dir) ? 'game' : OWN_APPS.test(dir) ? 'own' : 'dev' }))
+).map((f) => ({ dir: resolve(f.dir), kind: f.kind }));
+// With an older REDnode and an apps folder outside the game (a test host), the last folder that is
+// not REDnode's own is the installed one, since development folders come first.
+const HOME = (FOLDERS.find((f) => f.kind === 'game') ?? [...FOLDERS].reverse().find((f) => f.kind !== 'own') ?? FOLDERS[0]).dir;
+const APPS_DIRS = [HOME, ...FOLDERS.map((f) => f.dir).filter((d) => d !== HOME)];
+const kindOf = (dir) => (dir === HOME ? 'game' : FOLDERS.find((f) => f.dir === dir)?.kind ?? 'dev');
+const FOLDER_WORDS = { game: "the player's own apps folder: new mods go here", dev: "a development folder (a tool's repository or the player's project): no new mods here", own: "REDnode's own folder (REDagent itself): no new mods here" };
 
 // Read-only kernel tools run without asking. The rest ask the player, or are refused.
 const KERNEL = 'mcp__rednode__';
@@ -348,7 +364,7 @@ function writeHandoff() {
     '',
     '## Where things are',
     '',
-    ...APPS_DIRS.map((d, i) => `- ${i === 0 ? 'Apps folder' : 'Also an apps folder'}: \`${d}\``),
+    ...APPS_DIRS.map((d) => `- \`${d}\`: ${FOLDER_WORDS[kindOf(d)]}`),
     '',
     '## Mods involved',
     '',
@@ -452,7 +468,7 @@ function briefing() {
   const guide = read(join('briefing', 'overlay-apps.md'));
   return [
     read('briefing.md'),
-    `# This PC\n\nThe apps folders: ${APPS_DIRS.map((d) => `\`${d}\``).join(', ')}.`,
+    `# This PC\n\nThe apps folders:\n${APPS_DIRS.map((d) => `- \`${d}\`: ${FOLDER_WORDS[kindOf(d)]}`).join('\n')}`,
     guide ? `# The REDnode guide: Overlay apps\n\n${guide}` : '',
   ]
     .filter(Boolean)
@@ -471,12 +487,27 @@ function insideApps(p, cwd) {
   });
 }
 
-// Where REDagent may not write even inside the apps folders: itself, and installed packages.
+// Where REDagent may not write even inside the apps folders: itself, installed packages, and a
+// new package anywhere but the player's own apps folder.
 function writable(p) {
   const full = resolve(APPS_DIRS[0], p);
   const rel = relative(resolve(pkg.dir), full);
   if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) return 'REDagent may not change its own files.';
   if (/(^|[\\/])node_modules([\\/]|$)/.test(full)) return 'REDagent may not change installed packages (node_modules).';
+  return newPackageElsewhere(full);
+}
+
+// A file in a development folder (or REDnode's own) whose package folder does not exist yet: a new
+// mod in a tool's repository. Changing a package that is already there is allowed.
+function newPackageElsewhere(full) {
+  for (const d of APPS_DIRS.slice(1)) {
+    const rel = relative(d, full);
+    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
+    if (existsSync(join(d, 'rednode-app.json'))) return null; // the folder is one package itself
+    const parts = rel.split(/[\\/]/);
+    if (parts.length > 1 && existsSync(join(d, parts[0], 'rednode-app.json'))) return null;
+    return `A new mod goes into the player's own apps folder, ${HOME}, not ${d}: that is ${kindOf(d) === 'own' ? "REDnode's own folder" : "a development folder (a tool's repository or a project)"}. Make it there; the player can move it later.`;
+  }
   return null;
 }
 
